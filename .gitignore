@@ -1,0 +1,4 @@
+# Herdr writes these into every mod folder.
+*.d.ts
+jsconfig.json
+.DS_Store

@@ -1,0 +1,7 @@
+{
+  "place": "none",
+  "title": "Usage dials",
+  "palette": [
+    { "title": "Read Claude usage again", "command": "usage-dials.refresh", "words": "limits usage dials claude plan refresh" }
+  ]
+}
