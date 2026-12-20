@@ -10,10 +10,10 @@ How much of your Claude plan you have used, as dashboard dials in your [Herdr](h
 
 - **Your usage, always in view.** One dial per limit your plan reports, with the percent used inside it and its name underneath.
 - **Color by how close you are.** A dial is green, turns amber from 70% used and red from 90%.
-- **Reset times on hover.** Rest the pointer on a dial: `Week, Fable: 18% used, 82% left · resets Tue 11:00 AM · read 10:42 AM`.
-- **Click to read again.** Click the row, or run **Read Claude usage again** from the command palette. The dials go grey until the answer is in. Otherwise they read every 5 minutes.
+- **It updates by itself.** A new reading every 5 minutes while the Herdr window is in view, and right away when you come back to it. You never have to ask.
+- **Click to read now.** Click the row, or run **Read Claude usage again** from the command palette, when you don't want to wait. The dials go grey until the answer is in.
 - **No stale numbers passed off as fresh.** A dial goes grey when its reading is more than 15 minutes old or its window has reset since. The last reading is kept across restarts, so the row is never empty while it asks.
-- **Fits a folded sidebar.** When there is no room for every dial, the fullest one shows alone, and its hover text lists the rest.
+- **Fits a folded sidebar.** When there is no room for every dial, the fullest one shows alone.
 
 ## Where the numbers come from
 
@@ -79,9 +79,10 @@ To see the art without waiting for real numbers, add `"props": { "demo": true }`
 
 ## Limits
 
-- **`get_usage` is internal to Claude Code.** An update can change or remove it. The row then says "Usage unavailable" and its hover text says why. Open an issue if you see that.
+- **`get_usage` is internal to Claude Code.** An update can change or remove it. The row then says "Usage unavailable". Open an issue if you see that.
 - **A reply can come back empty.** It happened once in testing: a success with no limits in it. The mod keeps its last reading and tries again a minute later.
-- **The numbers can be a few minutes old.** It reads every 5 minutes, and Claude Code can answer from a copy it kept. The hover text shows when a number was read.
+- **The numbers can be a few minutes old.** It reads every 5 minutes, and Claude Code can answer from a copy it kept. A dial goes grey once its number is more than 15 minutes old.
+- **No reset times yet.** Each dial carries a hover label with its reset time, but on Herdr 0.1.21 the label has not been seen to appear, so don't count on it.
 - **One Claude account:** the one your `claude` program is signed in to.
 - **Which dials you get is up to your plan.** The mod draws what Claude Code reports. A plan without a per-model limit has two dials.
 

@@ -107,7 +107,9 @@ export default class UsageDials extends View {
   dial(t, w, now, hover) {
     const c = this.colors(t, w, now);
     const layer = (el) => el.absolute().top(0).left(0);
-    return div().id(`dial-${w.key}`).relative().flex_none().w(RING).h(CELL_H).tooltip(hover)
+    // The label is attached the way Herdr's own buttons attach theirs: on an element with a hover look.
+    return div().id(`dial-${w.key}`).relative().flex_none().w(RING).h(CELL_H).rounded(10)
+      .hover((s) => s.bg(t.hover)).tooltip(hover)
       .child(layer(svg(`${ART}/track.svg`)).size(RING).text_color(t.dim).opacity(0.3))
       .when(w.used > 0, (el) => el.child(layer(svg(`${ART}/arc-${Math.min(100, w.used)}.svg`)).size(RING).text_color(c.ring)))
       .child(layer(h_flex()).w(RING).h(RING).items_center().justify_center()

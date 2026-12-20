@@ -31,11 +31,11 @@ Before the first reading, the block shows `Usage…` in 12 px `dim`, centered. I
 
 - **Reading.** Once when it starts, then every 5 minutes, and 30 seconds after any limit's reset time if that comes sooner. A clock tick every 60 seconds decides.
 - **Hidden window.** While `window().visible` is false it asks nothing, as long as it has a reading. When the window is back and a reading is due, it asks at once, from `render`.
-- **Failure.** It keeps the last reading on show, tries once more after 60 seconds, then goes back to every 5 minutes. The reason is added to each dial's hover text.
+- **Failure.** It keeps the last reading on show, tries once more after 60 seconds, then goes back to every 5 minutes. The reason is added to each dial's hover label.
 - **Click** anywhere on the row, or the command `usage-dials.refresh` (in the palette as "Read Claude usage again"): every dial goes grey, it asks now, and the colors return with the answer.
-- **Hover** a dial: `Week, Fable: 18% used, 82% left · resets Tue 11:00 AM · read 10:42 AM`. Times are clock times in the computer's zone, 12-hour, with the weekday when not today. A limit whose reset time has passed says `it has reset since` instead of the reset time.
+- **Hover.** Each dial has a faint `hover` background and a hover label (`tooltip`): `Week, Fable: 18% used, 82% left · resets Tue 11:00 AM · read 10:42 AM`. Times are clock times in the computer's zone, 12-hour, with the weekday when not today. A limit whose reset time has passed says `it has reset since` instead of the reset time. The label has not been seen to appear yet (see Watch out).
 - **Not to be trusted.** A dial is grey when its reading is more than 15 minutes old, or its reset time has passed since the reading.
-- **Narrow.** When the dials don't all fit (each needs 64 px plus 8 px of room), only the one with the most used shows, and its hover text lists all of them: `5h 34% used · Week 76% used · Fable 93% used`.
+- **Narrow.** When the dials don't all fit (each needs 64 px plus 8 px of room), only the one with the most used shows, and its hover label lists all of them: `5h 34% used · Week 76% used · Fable 93% used`.
 - **Restart.** The last reading is saved in `localStorage` and shown at once on the next start, grey if it is old.
 - **Demo.** With props `{ "demo": true }` it shows 34, 76 and 93 and never asks.
 
@@ -59,6 +59,7 @@ Before the first reading, the block shows `Usage…` in 12 px `dim`, centered. I
 - Give the helper one fixed working folder. Claude Code names its session after the folder, and a new temporary folder per reading is needless noise.
 - `get_usage` is internal to Claude Code (seen working on 2.1.353) and can change without notice.
 - `on_size_change` reports window px: divide by `settings().zoom` before comparing with px you wrote.
+- The hover label is unproven. The first person to use this saw nothing on hover on Herdr 0.1.21, with `tooltip` on a `div` that had an id but no hover style of its own. It now sits on an element with a `hover` style, as Herdr's own buttons have it; whether that was the cause is not known. Until a label has been seen, nothing a person needs may live only in it.
 - Tested on macOS only.
 
 ## Done when
