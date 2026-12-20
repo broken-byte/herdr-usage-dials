@@ -106,4 +106,4 @@ The view itself, and the helper against a live Claude Code, are checked by eye i
 
 ## License
 
-MIT. `usage.sh` follows the method of nozikov/herdr-usage-limits, also MIT.
+MIT. `usage.sh` follows the method of nozikov/herdr-usage-limits, also MIT; see `NOTICE`.
