@@ -2,16 +2,18 @@
 
 How much of your Claude plan you have used, as dashboard dials in your [Herdr](https://herdr.dev) sidebar: the 5-hour window, the week for all models, and the week for any model with a limit of its own, such as Fable. No more opening another app to check three numbers.
 
-![Usage dials for Herdr: three ring gauges reading 34%, 76% and 93%, in green, amber and red](preview.png)
+![Usage dials for Herdr: three ring gauges reading 34%, 76% and 93%, in green, amber and red, each with its name and reset time underneath](preview.png)
 
 *Sample numbers, to show the three colors.*
 
 ## What you get
 
 - **Your usage, always in view.** One dial per limit your plan reports, with the percent used inside it and its name underneath.
+- **When each limit resets.** Under the name: `2:30 PM` for today, `Tue 11 AM` for another day, in your computer's time zone.
 - **Color by how close you are.** A dial is green, turns amber from 70% used and red from 90%.
 - **It updates by itself.** A new reading every 5 minutes while the Herdr window is in view, and right away when you come back to it. You never have to ask.
 - **Click to read now.** Click the row, or run **Read Claude usage again** from the command palette, when you don't want to wait. The dials go grey until the answer is in.
+- **Hover for the rest.** A dial's hover label gives used, left and when the number was read: `Week, all models: 64% used, 36% left · read 10:42 AM`.
 - **No stale numbers passed off as fresh.** A dial goes grey when its reading is more than 15 minutes old or its window has reset since. The last reading is kept across restarts, so the row is never empty while it asks.
 - **Fits a folded sidebar.** When there is no room for every dial, the fullest one shows alone.
 
@@ -55,10 +57,10 @@ git clone https://github.com/broken-byte/herdr-usage-dials
 herdr-usage-dials/install.sh
 ```
 
-That copies the mod into `~/.config/herdr-app/mods/usage-dials`. Then give it a place in your layout: a block 86 px tall.
+That copies the mod into `~/.config/herdr-app/mods/usage-dials`. Then give it a place in your layout: a block 98 px tall.
 
 ```json
-{ "id": "usage-dials", "type": "block", "size": { "px": 86 }, "content": { "mod": "usage-dials" } }
+{ "id": "usage-dials", "type": "block", "size": { "px": 98 }, "content": { "mod": "usage-dials" } }
 ```
 
 Herdr's own layouts are replaced on every start, so if you use the default one, clone it first and edit the clone:
@@ -81,14 +83,14 @@ To see the art without waiting for real numbers, add `"props": { "demo": true }`
 
 - **`get_usage` is internal to Claude Code.** An update can change or remove it. The row then says "Usage unavailable". Open an issue if you see that.
 - **A reply can come back empty.** It happened once in testing: a success with no limits in it. The mod keeps its last reading and tries again a minute later.
+- **A reply can leave a limit out.** One dial was seen to disappear for a reading and come back; the reply that did it was not caught. Since 0.2.0 a limit missing from the reply's main list is read from its older fields, and a dial missing from the whole reply keeps its last number until that is 15 minutes old.
 - **The numbers can be a few minutes old.** It reads every 5 minutes, and Claude Code can answer from a copy it kept. A dial goes grey once its number is more than 15 minutes old.
-- **No reset times yet.** Each dial carries a hover label with its reset time, but on Herdr 0.1.21 the label has not been seen to appear, so don't count on it.
 - **One Claude account:** the one your `claude` program is signed in to.
 - **Which dials you get is up to your plan.** The mod draws what Claude Code reports. A plan without a per-model limit has two dials.
 
 ## Change the look
 
-- **Size:** `RING` in `mods/usage-dials/main.js` is the dial in px. Change the block's height in your layout to match (the dial plus 22).
+- **Size:** `RING` in `mods/usage-dials/main.js` is the dial in px. Change the block's height in your layout to match (the dial plus 34).
 - **Thresholds:** `WARN_USED` and `CRIT_USED` at the top of `mods/usage-dials/rule.js`.
 - **The ring itself:** thickness, radius and sweep are constants in `tools/make-gauges.mjs`. A Herdr mod can show a picture but not draw a shape, so the ring is one SVG per percent; `node tools/make-gauges.mjs` redraws all of them.
 - **Colors** follow your theme: its green, yellow and red.
@@ -101,7 +103,7 @@ Run `./install.sh` again after a change.
 node --test test/
 ```
 
-18 tests cover the logic in `rule.js`: reading the reply in its current and older shapes, the failures (no answer, a refusal, an empty answer), rounding, colors, stale and reset readings, the wording of times, and that the art on disk is what the generator draws. They need Node 20 or newer and nothing else.
+22 tests cover the logic in `rule.js`: reading the reply in its current and older shapes, a reply that leaves a limit out, the failures (no answer, a refusal, an empty answer), rounding, colors, stale and reset readings, the wording of times and of the hover label, and that the art on disk is what the generator draws. They need Node 20 or newer and nothing else.
 
 The view itself, and the helper against a live Claude Code, are checked by eye in the app.
 

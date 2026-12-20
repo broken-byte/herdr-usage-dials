@@ -1,14 +1,15 @@
 // Usage dials: how much of your Claude plan is used, as a row of dashboard
 // dials: the 5-hour window, the week for all models, and the week for each
-// model that has its own limit (Fable). The numbers are what is USED, as
-// Claude's own apps show them. Hover a dial for when it resets; click the row,
-// or run "Read Claude usage again" from the palette, to read again now.
+// model that has its own limit (Fable). The numbers are what is USED. Under
+// each dial: its name and when it resets. Hover one for used, left and when
+// it was read; click the row, or run "Read Claude usage again" from the
+// palette, to read again now.
 // usage.sh says where the numbers come from; tools/make-gauges.mjs in the
 // repo draws the rings.
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { appHome, checking, exec, nextCommand, props, settings, theme, window } from "herdr";
-import { demo, level, nextReadAt, outdated, parse, restore, tightest, tip } from "./rule.js";
+import { carryOver, demo, level, nextReadAt, outdated, parse, resetLine, restore, tightest, tip } from "./rule.js";
 
 const MOD = "usage-dials"; // this folder's name; change it here if you rename the folder
 const TICK_MS = 60 * 1000; // how often it looks at the clock
@@ -19,7 +20,8 @@ const SAVED = "reading";
 
 const ART = `mods/${MOD}/gauge`;
 const RING = 64; // the dial, px
-const CELL_H = RING + 6; // the dial plus its label, which sits in the dial's open bottom
+const CELL_W = RING + 8; // room for the reset time, which can be wider than the dial
+const CELL_H = RING + 18; // the dial, its name in the dial's open bottom, the reset time under that
 const CELL_GAP = 8; // the least room between two dials
 
 export default class UsageDials extends View {
@@ -45,7 +47,7 @@ export default class UsageDials extends View {
   tick(cx) {
     const now = Date.now();
     // Dials dim when they get old; nothing else on the row changes by itself.
-    const dimmed = Boolean(this.reading?.windows.some((w) => outdated(w, this.reading.at, now)));
+    const dimmed = Boolean(this.reading?.windows.some((w) => outdated(w, now)));
     if (dimmed !== this.dimmed) {
       this.dimmed = dimmed;
       cx.notify();
@@ -80,24 +82,26 @@ export default class UsageDials extends View {
       const now = Date.now();
       this.fetching = this.asked = false;
       if (result.ok) {
-        this.reading = { at: result.at, windows: result.windows };
+        // A limit the reply left out keeps the dial it had, for a while.
+        const windows = carryOver(this.reading?.windows, result.windows, now);
+        this.reading = { at: result.at, windows };
         this.problem = null;
         this.failures = 0;
-        this.nextAt = nextReadAt(result.windows, now, EVERY_MS);
+        this.nextAt = nextReadAt(windows, now, EVERY_MS);
         localStorage.setItem(SAVED, JSON.stringify(this.reading));
       } else {
         this.problem = result.error;
         this.failures += 1;
         this.nextAt = now + (this.failures === 1 ? RETRY_MS : EVERY_MS);
       }
-      this.dimmed = Boolean(this.reading?.windows.some((w) => outdated(w, this.reading.at, now)));
+      this.dimmed = Boolean(this.reading?.windows.some((w) => outdated(w, now)));
       cx.notify();
     });
   }
 
   // Green, amber, red, like a dial's zones; grey when the number can't be trusted.
   colors(t, w, now) {
-    if (this.asked || outdated(w, this.reading.at, now)) return { ring: t.dim, number: t.dim };
+    if (this.asked || outdated(w, now)) return { ring: t.dim, number: t.dim };
     const lv = level(w.used);
     if (lv === "crit") return { ring: t.ansi1, number: t.ansi1 };
     if (lv === "warn") return { ring: t.ansi3, number: t.ansi3 };
@@ -106,16 +110,18 @@ export default class UsageDials extends View {
 
   dial(t, w, now, hover) {
     const c = this.colors(t, w, now);
-    const layer = (el) => el.absolute().top(0).left(0);
-    // The label is attached the way Herdr's own buttons attach theirs: on an element with a hover look.
-    return div().id(`dial-${w.key}`).relative().flex_none().w(RING).h(CELL_H).rounded(10)
+    const reset = resetLine(w, now);
+    const onRing = (el) => el.absolute().top(0).left((CELL_W - RING) / 2);
+    const line = (top) => h_flex().absolute().top(top).left(0).w(CELL_W).justify_center();
+    // The hover label is attached the way Herdr's own buttons attach theirs: on an element with a hover look.
+    return div().id(`dial-${w.key}`).relative().flex_none().w(CELL_W).h(CELL_H).rounded(10)
       .hover((s) => s.bg(t.hover)).tooltip(hover)
-      .child(layer(svg(`${ART}/track.svg`)).size(RING).text_color(t.dim).opacity(0.3))
-      .when(w.used > 0, (el) => el.child(layer(svg(`${ART}/arc-${Math.min(100, w.used)}.svg`)).size(RING).text_color(c.ring)))
-      .child(layer(h_flex()).w(RING).h(RING).items_center().justify_center()
+      .child(onRing(svg(`${ART}/track.svg`)).size(RING).text_color(t.dim).opacity(0.3))
+      .when(w.used > 0, (el) => el.child(onRing(svg(`${ART}/arc-${Math.min(100, w.used)}.svg`)).size(RING).text_color(c.ring)))
+      .child(onRing(h_flex()).w(RING).h(RING).items_center().justify_center()
         .text_size(16).font_semibold().text_color(c.number).child(`${w.used}%`))
-      .child(h_flex().absolute().top(RING - 10).left(0).w(RING).justify_center()
-        .text_size(11.5).text_color(t.muted).child(w.label));
+      .child(line(RING - 10).text_size(11.5).text_color(t.muted).child(w.label))
+      .when(Boolean(reset), (el) => el.child(line(RING + 4).text_size(10.5).text_color(t.muted).child(reset)));
   }
 
   render(cx) {
@@ -142,10 +148,9 @@ export default class UsageDials extends View {
         .child(wide ? (waiting ? "Usage…" : "Usage unavailable") : (waiting ? "…" : "!"));
     }
 
-    const at = this.reading.at;
     // All of them when they fit; on a narrow sidebar, the fullest one alone.
-    if (windows.length * (RING + CELL_GAP) + CELL_GAP <= width) {
-      return row.children(windows.map((w) => this.dial(t, w, now, tip(w, at, now, this.problem))));
+    if (windows.length * (CELL_W + CELL_GAP) + CELL_GAP <= width) {
+      return row.children(windows.map((w) => this.dial(t, w, now, tip(w, now, this.problem))));
     }
     const all = windows.map((w) => `${w.label} ${w.used}% used`).join(" · ");
     return row.child(this.dial(t, tightest(windows), now, all));

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { existsSync, readFileSync } from "node:fs";
-import { STALE_MS, clock, demo, level, nextReadAt, outdated, parse, restore, tightest, tip } from "../mods/usage-dials/rule.js";
+import { STALE_MS, carryOver, clock, demo, level, nextReadAt, outdated, parse, resetLine, restore, tightest, tip } from "../mods/usage-dials/rule.js";
 import { arc } from "../tools/make-gauges.mjs";
 
 const ART = new URL("../mods/usage-dials/gauge/", import.meta.url);
@@ -31,6 +31,7 @@ test("the three windows come out in row order, with what is used and left", () =
   ]);
   assert.equal(r.windows[0].resetsAt, Date.parse("2026-12-20T20:30:00Z"));
   assert.equal(r.at, Date.parse("2026-12-20T16:06:38.200Z"), "dated by when Claude Code read them");
+  assert.deepEqual(r.windows.map((w) => w.at), [r.at, r.at, r.at], "and so is each number");
 });
 
 test("a reading is never dated in the future, and is dated now without as_of", () => {
@@ -70,6 +71,47 @@ test("an older Claude Code's two plain windows still read", () => {
   assert.deepEqual(r.windows.map((w) => [w.key, w.left]), [["session", 88], ["week", 70]]);
 });
 
+test("the older shape's per-model weeks read too", () => {
+  const r = parse(reply({
+    five_hour: { utilization: 12, resets_at: null },
+    seven_day: { utilization: 29.2, resets_at: null },
+    model_scoped: [
+      { display_name: "fable", utilization: 20.4, resets_at: "2026-12-22T17:00:00Z" },
+      { display_name: "Sonnet", utilization: null },
+      { utilization: 5 },
+    ],
+  }), NOW);
+  assert.deepEqual(r.windows.map((w) => [w.key, w.label, w.used]), [["session", "5h", 12], ["week", "Week", 30], ["week:fable", "Fable", 21]]);
+  assert.equal(r.windows[2].resetsAt, Date.parse("2026-12-22T17:00:00Z"));
+});
+
+test("the older fields fill in for a limit that limits[] leaves out, and never override it", () => {
+  const older = {
+    five_hour: { utilization: 99, resets_at: null },
+    model_scoped: [{ display_name: "Fable", utilization: 21, resets_at: "2026-12-22T17:00:00Z" }],
+  };
+  const r = parse(reply({ limits: [LIMITS[1], LIMITS[2]], ...older }), NOW);
+  assert.deepEqual(r.windows.map((w) => [w.key, w.used]), [["session", 7], ["week", 28], ["week:fable", 21]]);
+  const whole = parse(reply({ limits: LIMITS, ...older }), NOW);
+  assert.deepEqual(whole.windows.map((w) => [w.key, w.used]), [["session", 7], ["week", 28], ["week:fable", 11]]);
+});
+
+test("a limit the reply leaves out keeps its dial, until that number is too old to show", () => {
+  const first = parse(reply({ limits: LIMITS }), NOW).windows;
+  const later = NOW + 5 * MIN;
+  const second = parse(reply({ limits: [LIMITS[1], { ...LIMITS[2], percent: 29 }] }), later).windows;
+  const kept = carryOver(first, second, later);
+  assert.deepEqual(kept.map((w) => [w.key, w.used, w.at]), [["session", 7, later], ["week", 29, later], ["week:fable", 11, NOW]]);
+  // Still missing a quarter of an hour on: the dial goes.
+  assert.deepEqual(carryOver(kept, second, NOW + STALE_MS + 1).map((w) => w.key), ["session", "week"]);
+  // Its window has reset: the old number would be wrong.
+  const reset = first.map((w) => (w.key === "session" ? { ...w, resetsAt: later - 1 } : w));
+  assert.deepEqual(carryOver(reset, second.slice(1), later).map((w) => w.key), ["week", "week:fable"]);
+  // Nothing before, nothing missing: the new reading as it is.
+  assert.deepEqual(carryOver(null, second, later), second);
+  assert.deepEqual(carryOver(first, first, later), first);
+});
+
 test("no answer, a refusal and an empty answer are each a failure with a reason", () => {
   assert.deepEqual(parse("", NOW), { ok: false, error: "Claude Code didn't answer" });
   assert.deepEqual(parse(undefined, NOW), { ok: false, error: "Claude Code didn't answer" });
@@ -84,6 +126,9 @@ test("a saved reading comes back only if it is whole", () => {
   const r = parse(reply({ limits: LIMITS }), NOW);
   const saved = JSON.stringify({ at: r.at, windows: r.windows });
   assert.deepEqual(restore(saved), { at: r.at, windows: r.windows });
+  // 0.1.0 saved one time for the whole reading, and left out a reset time it didn't know.
+  const old = { at: 5, windows: [{ key: "week", label: "Week", name: "Week, all models", used: 30, left: 70 }] };
+  assert.deepEqual(restore(JSON.stringify(old)), { at: 5, windows: [{ ...old.windows[0], resetsAt: null, at: 5 }] });
   for (const bad of [null, "", "{", "[]", '{"at":1}', '{"at":1,"windows":[]}', '{"at":1,"windows":[{"key":"week"}]}', '{"at":"x","windows":[{}]}']) {
     assert.equal(restore(bad), null, String(bad));
   }
@@ -94,11 +139,11 @@ test("amber from 70 used, red from 90", () => {
 });
 
 test("a number is outdated when the reading is old or its window has reset", () => {
-  const w = { resetsAt: NOW + 60 * MIN };
-  assert.equal(outdated(w, NOW - 5 * MIN, NOW), false);
-  assert.equal(outdated(w, NOW - STALE_MS - 1, NOW), true);
-  assert.equal(outdated({ resetsAt: NOW - 1 }, NOW - MIN, NOW), true);
-  assert.equal(outdated({ resetsAt: null }, NOW - MIN, NOW), false);
+  const resetsAt = NOW + 60 * MIN;
+  assert.equal(outdated({ at: NOW - 5 * MIN, resetsAt }, NOW), false);
+  assert.equal(outdated({ at: NOW - STALE_MS - 1, resetsAt }, NOW), true);
+  assert.equal(outdated({ at: NOW - MIN, resetsAt: NOW - 1 }, NOW), true);
+  assert.equal(outdated({ at: NOW - MIN, resetsAt: null }, NOW), false);
 });
 
 test("the rail shows the window with the most used", () => {
@@ -122,21 +167,34 @@ test("times read as a clock: today bare, another day with its weekday", () => {
   assert.equal(clock(at(2026, 11, 22, 11, 0), now), "Tue 11:00 AM");
 });
 
-test("the hover text says what is used, when it resets and when it was read", () => {
+test("under a dial: when it resets, short, or that it has", () => {
+  const at = (d, h, mi) => new Date(2026, 11, d, h, mi).getTime();
+  const now = at(20, 10, 6);
+  assert.equal(resetLine({ resetsAt: at(20, 14, 30) }, now), "2:30 PM");
+  assert.equal(resetLine({ resetsAt: at(20, 15, 0) }, now), "3 PM");
+  assert.equal(resetLine({ resetsAt: at(22, 11, 0) }, now), "Tue 11 AM");
+  assert.equal(resetLine({ resetsAt: at(23, 0, 30) }, now), "Wed 12:30 AM");
+  assert.equal(resetLine({ resetsAt: at(20, 10, 0) }, now), "has reset");
+  assert.equal(resetLine({ resetsAt: null }, now), "");
+});
+
+test("the hover text says what is used, what is left and when it was read", () => {
   const at = (h, mi, d = 20) => new Date(2026, 11, d, h, mi).getTime();
-  const now = at(10, 10);
-  const w = { name: "Week, Fable", left: 89, used: 11, resetsAt: at(11, 0, 22) };
-  assert.equal(tip(w, at(10, 6), now), "Week, Fable: 11% used, 89% left · resets Tue 11:00 AM · read 10:06 AM");
-  assert.equal(tip({ ...w, resetsAt: null }, at(10, 6), now), "Week, Fable: 11% used, 89% left · read 10:06 AM");
-  assert.equal(tip({ ...w, resetsAt: at(10, 0) }, at(9, 50), now), "Week, Fable: 11% used, 89% left · it has reset since · read 9:50 AM");
-  assert.match(tip(w, at(10, 6), now, "Claude Code didn't answer"), / · last try failed: Claude Code didn't answer$/);
+  const now = at(10, 45);
+  const w = { name: "Week, all models", used: 64, left: 36, resetsAt: at(11, 0, 22), at: at(10, 42) };
+  assert.equal(tip(w, now), "Week, all models: 64% used, 36% left · read 10:42 AM");
+  assert.equal(tip({ ...w, resetsAt: null }, now), "Week, all models: 64% used, 36% left · read 10:42 AM");
+  assert.equal(tip({ ...w, at: at(16, 5, 19) }, now), "Week, all models: 64% used, 36% left · read Sat 4:05 PM");
+  assert.equal(tip({ ...w, resetsAt: at(10, 44) }, now), "Week, all models: 64% used, 36% left · read 10:42 AM · it has reset since");
+  assert.match(tip(w, now, "Claude Code didn't answer"), / · read 10:42 AM · last try failed: Claude Code didn't answer$/);
 });
 
 test("the demo reading shows all three colors and is whole", () => {
   const r = demo(NOW);
   assert.deepEqual(r.windows.map((w) => level(w.used)), ["ok", "warn", "crit"]);
   assert.deepEqual(restore(JSON.stringify(r)), r);
-  assert.equal(r.windows.some((w) => outdated(w, r.at, NOW)), false);
+  assert.equal(r.windows.some((w) => outdated(w, NOW)), false);
+  assert.deepEqual(r.windows.map((w) => resetLine(w, NOW).includes(":")), [true, false, false], "one reset on the half hour, two on the hour");
 });
 
 test("the ring fills clockwise from bottom left, the long way round past half a turn", () => {
